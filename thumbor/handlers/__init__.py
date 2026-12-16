@@ -279,7 +279,9 @@ class BaseHandler(tornado.web.RequestHandler):
 
             engine = self.context.request.engine
             try:
-                engine.load(buffer, self.context.request.extension)
+                await self.context.thread_pool.queue(
+                    engine.load, buffer, self.context.request.extension
+                )
             except Exception as error:
                 logger.exception("Loading image failed with %s", error)
                 self._error(504)
@@ -287,7 +289,7 @@ class BaseHandler(tornado.web.RequestHandler):
                 return
 
         if not normalized:
-            normalized = engine.normalize()
+            normalized = await self.context.thread_pool.queue(engine.normalize)
 
         self.context.transformer = Transformer(self.context)
 
@@ -960,7 +962,13 @@ class BaseHandler(tornado.web.RequestHandler):
             else:
                 self.context.request.engine = self.context.modules.engine
 
-            self.context.request.engine.load(fetch_result.buffer, extension)
+            # Decoding a big source on the event loop stalls every other
+            # request in this process, so decode in the engine thread pool.
+            await self.context.thread_pool.queue(
+                self.context.request.engine.load,
+                fetch_result.buffer,
+                extension,
+            )
 
             if self.context.request.engine.image is None:
                 fetch_result.successful = False
@@ -970,7 +978,9 @@ class BaseHandler(tornado.web.RequestHandler):
 
                 return fetch_result
 
-            fetch_result.normalized = self.context.request.engine.normalize()
+            fetch_result.normalized = await self.context.thread_pool.queue(
+                self.context.request.engine.normalize
+            )
 
             # Allows engine or loader to override storage
             # on the fly for the purpose of
@@ -987,7 +997,9 @@ class BaseHandler(tornado.web.RequestHandler):
                 try:
                     await storage.put(url, fetch_result.buffer)
                 except Exception as error:
-                    logger.warn(f"Ignoring error when saving to storage {error}")
+                    logger.warn(
+                        f"Ignoring error when saving to storage {error}"
+                    )
 
             await storage.put_crypto(url)
         except Exception as error:
