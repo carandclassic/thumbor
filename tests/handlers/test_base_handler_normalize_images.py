@@ -90,7 +90,9 @@ class BaseHandlerDecodingInThreadPoolTestCase(
                 return original(engine, *args)
 
             stack.enter_context(
-                patch.object(BaseEngine, name, autospec=True, side_effect=record)
+                patch.object(
+                    BaseEngine, name, autospec=True, side_effect=record
+                )
             )
 
         return calls

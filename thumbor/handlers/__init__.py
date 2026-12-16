@@ -965,7 +965,9 @@ class BaseHandler(tornado.web.RequestHandler):
             # Decoding a big source on the event loop stalls every other
             # request in this process, so decode in the engine thread pool.
             await self.context.thread_pool.queue(
-                self.context.request.engine.load, fetch_result.buffer, extension
+                self.context.request.engine.load,
+                fetch_result.buffer,
+                extension,
             )
 
             if self.context.request.engine.image is None:
@@ -995,7 +997,9 @@ class BaseHandler(tornado.web.RequestHandler):
                 try:
                     await storage.put(url, fetch_result.buffer)
                 except Exception as error:
-                    logger.warn(f"Ignoring error when saving to storage {error}")
+                    logger.warn(
+                        f"Ignoring error when saving to storage {error}"
+                    )
 
             await storage.put_crypto(url)
         except Exception as error:
